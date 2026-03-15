@@ -1,16 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Fragment } from "react";
 import { format } from "date-fns";
-import { Search, Plus, Calendar as CalendarIcon, Users, FileText, Bot, ArrowRight, ChevronDown, ChevronRight, Download } from "lucide-react";
+import { Search, Plus, Calendar as CalendarIcon, Users, FileText, Bot, ChevronDown, ChevronUp, Download, CheckCircle2, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { PremiumCard } from "@/components/admin/premium-card";
 import { toast } from "sonner";
 import { CreateMeetingDialog } from "./create-meeting-dialog";
 import { getMeetings } from "@/app/actions/meetings";
 import jsPDF from "jspdf";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const markdownPlugins = [remarkGfm];
 
 export function MeetingSummaryClient() {
     const [meetings, setMeetings] = useState<any[]>([]);
@@ -19,7 +22,7 @@ export function MeetingSummaryClient() {
     const [searchTerm, setSearchTerm] = useState("");
     
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 10; // Requested by User
+    const itemsPerPage = 5; 
 
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
@@ -52,7 +55,8 @@ export function MeetingSummaryClient() {
         }));
     };
 
-    const handleDownloadPDF = (meeting: any) => {
+    const handleDownloadPDF = (meeting: any, e: React.MouseEvent) => {
+        e.stopPropagation();
         const doc = new jsPDF("p", "mm", "a4");
         const pageWidth = doc.internal.pageSize.width;
 
@@ -121,158 +125,166 @@ export function MeetingSummaryClient() {
         doc.save(`Meeting_${format(new Date(meeting.date), 'ddMMyyyy')}_${meeting.title.substring(0, 10)}.pdf`);
     };
 
+    const handleCopy = (text: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        navigator.clipboard.writeText(text);
+        toast.success("Meeting summary copied to clipboard!");
+    };
+
     return (
-        <div className="space-y-4">
+        <div className="space-y-6">
+            
             {/* Toolbar */}
-            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-card/60 backdrop-blur-xl border border-black/5 dark:border-white/5 p-4 rounded-2xl shadow-sm">
+            <div className="flex flex-col sm:flex-row gap-3 items-center justify-between bg-card/60 backdrop-blur-xl border border-border/50 p-4 rounded-2xl shadow-sm">
                 <div className="relative w-full sm:max-w-md">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
-                        placeholder="Search meetings by title, topic, or attendees..."
+                        placeholder="Search meetings by title..."
                         value={searchTerm}
                         onChange={(e) => {
                             setSearchTerm(e.target.value);
                             setCurrentPage(1);
                         }}
-                        className="pl-9 w-full bg-background/50 border-black/5 dark:border-white/10"
+                        className="pl-9 w-full bg-background/50 border-border/50 h-10 rounded-xl"
                     />
                 </div>
                 
                 <Button
                     onClick={() => setIsCreateOpen(true)}
-                    className="w-full sm:w-auto bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-primary-foreground shadow-lg shadow-primary/20 transition-all duration-300"
+                    className="w-full sm:w-auto bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-primary-foreground shadow-lg shadow-primary/20 h-10 rounded-xl transition-all duration-300"
                 >
                     <Plus className="w-4 h-4 mr-2" />
-                    Add Summary
+                    New Meeting
                 </Button>
             </div>
 
-            {/* List */}
-            <PremiumCard>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                        <thead className="text-[10px] font-black uppercase tracking-widest text-muted-foreground bg-muted/50">
-                            <tr>
-                                <th className="px-5 py-4 rounded-tl-xl border-b border-border/50 w-10"></th>
-                                <th className="px-5 py-4 border-b border-border/50 w-56">Date</th>
-                                <th className="px-5 py-4 border-b border-border/50">Meeting Title</th>
-                                <th className="px-5 py-4 border-b border-border/50">Attendees</th>
-                                <th className="px-5 py-4 border-b border-border/50 text-right">Source</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
-                            {isLoading ? (
-                                <tr>
-                                    <td colSpan={5} className="px-5 py-12 text-center text-muted-foreground">
-                                        <div className="flex items-center justify-center gap-2">
-                                            <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                                            <span>Loading meetings...</span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : meetings.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="px-5 py-12 text-center">
-                                        <div className="mx-auto flex max-w-[420px] flex-col items-center justify-center text-center">
-                                            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
-                                                <FileText className="h-6 w-6 text-muted-foreground" />
-                                            </div>
-                                            <h3 className="mt-4 text-lg font-semibold">No meeting summaries</h3>
-                                            <p className="mb-4 mt-2 text-sm text-muted-foreground">
-                                                You haven't recorded any meetings yet. Add one manually or let our AI transcribe your audio.
-                                            </p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : (
-                                meetings.map((meeting) => {
-                                    const isExpanded = expandedRows[meeting.id];
-                                    return (
-                                        <React.Fragment key={meeting.id}>
-                                            <tr
-                                                className={`hover:bg-muted/30 transition-colors group cursor-pointer ${isExpanded ? 'bg-muted/10' : ''}`}
-                                                onClick={() => toggleExpand(meeting.id)}
-                                            >
-                                                <td className="px-5 py-4 w-10 text-muted-foreground">
-                                                    {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                                                </td>
-                                                <td className="px-5 py-4 text-muted-foreground whitespace-nowrap">
-                                                    <div className="flex items-center gap-2">
-                                                        <CalendarIcon className="w-3.5 h-3.5" />
-                                                        {format(new Date(meeting.date), "dd MMM yyyy")}
-                                                    </div>
-                                                </td>
-                                                <td className="px-5 py-4 font-semibold text-foreground">
-                                                    {meeting.title}
-                                                </td>
-                                                <td className="px-5 py-4 text-muted-foreground truncate max-w-[200px]">
-                                                    <div className="flex items-center gap-2">
-                                                        <Users className="w-3.5 h-3.5 shrink-0" />
-                                                        <span className="truncate">{meeting.attendees || "Not specified"}</span>
-                                                    </div>
-                                                </td>
-                                                <td className="px-5 py-4 text-right">
-                                                    {meeting.source === "AUDIO" ? (
-                                                        <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-900/20 dark:border-indigo-900/50 dark:text-indigo-400">
-                                                            <Bot className="w-3 h-3 mr-1" /> AI Generated
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 dark:bg-slate-900/20 dark:border-slate-800 dark:text-slate-400">
-                                                            Manual Entry
-                                                        </Badge>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                            {isExpanded && (
-                                                <tr className="bg-muted/5">
-                                                    <td colSpan={5} className="px-10 py-6">
-                                                        <div className="bg-card/50 rounded-xl border border-white/5 p-6 shadow-sm">
-                                                            <div className="flex items-center justify-between mb-4 border-b border-border/30 pb-4">
-                                                                <h4 className="font-semibold text-lg">Meeting Minutes</h4>
-                                                                <Button variant="outline" size="sm" onClick={() => handleDownloadPDF(meeting)}>
-                                                                    <Download className="w-3.5 h-3.5 mr-1" /> Download PDF
-                                                                </Button>
-                                                            </div>
-                                                            <div className="prose prose-sm dark:prose-invert max-w-none text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                                                                {meeting.summary}
-                                                            </div>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </React.Fragment>
-                                    );
-                                })
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {/* Pagination Controls */}
-                <div className="flex items-center justify-between px-5 py-4 border-t border-border/50 bg-muted/10">
-                    <div className="text-sm text-muted-foreground flex items-center gap-2">
-                        Showing results for page <span className="font-medium text-foreground">{currentPage}</span>
+            {/* Simple List Layout */}
+            <div className="space-y-3">
+                {isLoading ? (
+                    <div className="p-12 text-center text-muted-foreground bg-card/30 rounded-2xl border border-dashed border-border/50">
+                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent mx-auto mb-2" />
+                        <span className="text-sm font-medium">Loading history...</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                ) : meetings.length === 0 ? (
+                    <div className="p-10 text-center bg-card/30 rounded-2xl border border-dashed border-border/50">
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted/50 mb-3">
+                            <FileText className="h-5 w-5 text-muted-foreground" />
+                        </div>
+                        <h3 className="text-sm font-semibold">No results found</h3>
+                        <p className="text-sm text-muted-foreground mt-1">Try adjusting your search or add a new meeting.</p>
+                    </div>
+                ) : (
+                    meetings.map((meeting) => {
+                        const isExpanded = expandedRows[meeting.id];
+                        return (
+                            <div key={meeting.id} className="bg-card border border-border/50 rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+                                {/* Compact Card Header */}
+                                <div 
+                                    className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/30 transition-colors"
+                                    onClick={() => toggleExpand(meeting.id)}
+                                >
+                                    <div className="flex-1 min-w-0 flex items-center gap-4">
+                                        <div className="shrink-0 h-10 w-10 flex items-center justify-center bg-muted/50 rounded-lg">
+                                            {meeting.source === "AUDIO" ? (
+                                                <Bot className="h-5 w-5 text-indigo-500" />
+                                            ) : (
+                                                <FileText className="h-5 w-5 text-slate-500" />
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0 pr-4">
+                                            <h4 className="text-base font-semibold text-foreground truncate">{meeting.title}</h4>
+                                            <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <CalendarIcon className="w-3.5 h-3.5" />
+                                                    {format(new Date(meeting.date), "dd MMM yyyy")}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 truncate">
+                                                    <Users className="w-3.5 h-3.5 shrink-0" />
+                                                    <span className="truncate">{meeting.attendees || "No specifics"}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="shrink-0 flex items-center gap-3">
+                                        {meeting.source === "AUDIO" ? (
+                                            <Badge variant="outline" className="hidden sm:inline-flex bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50">
+                                                AI Audio
+                                            </Badge>
+                                        ) : (
+                                            <Badge variant="outline" className="hidden sm:inline-flex">
+                                                Manual
+                                            </Badge>
+                                        )}
+                                        <div className="p-1.5 text-muted-foreground">
+                                            {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Expanded Detail Pane */}
+                                {isExpanded && (
+                                    <div className="border-t border-border/50 bg-muted/10 p-5 sm:p-6 animate-in slide-in-from-top-2 duration-200">
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 border-b border-border/30 pb-4">
+                                            <div className="flex items-center gap-2">
+                                                {meeting.source === "AUDIO" ? (
+                                                    <Badge variant="secondary" className="bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-900/50">
+                                                        <Bot className="w-4 h-4 mr-1.5" /> AI TRANSCRIBED SUMMARY
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge variant="secondary">
+                                                        <CheckCircle2 className="w-4 h-4 mr-1.5" /> MANUAL ENTRY
+                                                    </Badge>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <Button size="sm" variant="outline" className="h-8 bg-background/50" onClick={(e) => handleCopy(meeting.summary, e)}>
+                                                    <Copy className="w-3.5 h-3.5 mr-2" /> Copy
+                                                </Button>
+                                                <Button size="sm" variant="outline" className="h-8 bg-background/50 border-primary/20 text-primary hover:text-primary hover:bg-primary/5" onClick={(e) => handleDownloadPDF(meeting, e)}>
+                                                    <Download className="w-3.5 h-3.5 mr-2" /> PDF
+                                                </Button>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="prose prose-sm md:prose-base dark:prose-invert max-w-none text-muted-foreground prose-headings:font-bold prose-headings:tracking-tight prose-a:text-primary marker:text-primary">
+                                            <ReactMarkdown remarkPlugins={markdownPlugins}>
+                                                {meeting.summary}
+                                            </ReactMarkdown>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })
+                )}
+                
+                {/* Pagination */}
+                {meetings.length > 0 && (
+                    <div className="flex items-center justify-between pt-4 pb-2">
                         <Button
                             variant="outline"
                             size="sm"
+                            className="bg-card shadow-sm h-9 px-4"
                             onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
                             disabled={currentPage === 1}
                         >
                             Previous
                         </Button>
+                        <span className="text-sm font-medium text-muted-foreground">
+                            Page {currentPage}
+                        </span>
                         <Button
                             variant="outline"
                             size="sm"
+                            className="bg-card shadow-sm h-9 px-4"
                             onClick={() => setCurrentPage(prev => prev + 1)}
                             disabled={!hasNextPage}
                         >
                             Next
                         </Button>
                     </div>
-                </div>
-            </PremiumCard>
+                )}
+            </div>
 
             <CreateMeetingDialog
                 open={isCreateOpen}
@@ -284,3 +296,4 @@ export function MeetingSummaryClient() {
         </div>
     );
 }
+

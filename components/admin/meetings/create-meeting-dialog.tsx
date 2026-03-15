@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Mic, FileText, UploadCloud, Loader2, Sparkles, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 import { createMeeting, getStaff } from "@/app/actions/meetings";
 import { Check } from "lucide-react";
 
@@ -20,6 +21,7 @@ interface CreateMeetingDialogProps {
 }
 
 export function CreateMeetingDialog({ open, onOpenChange }: CreateMeetingDialogProps) {
+    const router = useRouter();
     const [activeTab, setActiveTab] = useState("manual");
     
     // Manual Form State
@@ -127,7 +129,20 @@ export function CreateMeetingDialog({ open, onOpenChange }: CreateMeetingDialogP
                 setActiveTab("manual");
                 setAudioFile(null);
             } else {
-                toast.error(data.error || "Failed to transcribe audio.");
+                if (data.error?.includes("Missing Gemini API Key")) {
+                    toast.error(data.error, {
+                        action: {
+                            label: "Go to Settings",
+                            onClick: () => {
+                                handleOpenChange(false);
+                                router.push("/admin/settings");
+                            }
+                        },
+                        duration: 10000
+                    });
+                } else {
+                    toast.error(data.error || "Failed to transcribe audio.");
+                }
             }
         } catch (error) {
             toast.dismiss(loadingToast);

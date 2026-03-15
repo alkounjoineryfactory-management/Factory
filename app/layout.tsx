@@ -15,10 +15,17 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Factory Manager",
-  description: "Advanced factory management system",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSystemSettings();
+  
+  return {
+    title: settings?.factoryName || "Factory Manager",
+    description: "Advanced factory management system",
+    icons: settings?.faviconUrl ? {
+      icon: settings.faviconUrl,
+    } : undefined,
+  };
+}
 
 export default async function RootLayout({
   children,

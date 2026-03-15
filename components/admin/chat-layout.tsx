@@ -33,8 +33,15 @@ export default function ChatLayout() {
     // Poll conversations list (for badges and sorting)
     useEffect(() => {
         const fetchConversations = async () => {
-            const data = await getConversations();
-            setConversations(data);
+            try {
+                const res = await fetch("/api/chat/conversations", { cache: "no-store" });
+                if (res.ok) {
+                    const data = await res.json();
+                    setConversations(data);
+                }
+            } catch (err) {
+                console.error("Failed to fetch conversations", err);
+            }
         };
         fetchConversations();
         const interval = setInterval(fetchConversations, 3000);
@@ -46,10 +53,15 @@ export default function ChatLayout() {
         let interval: NodeJS.Timeout;
         if (selectedContact) {
             const fetchMessages = async () => {
-                const msgs = await getMessages(selectedContact.id, selectedContact.type);
-                setMessages(msgs);
-                // Mark as read immediately when polling if this chat is open
-                await markMessagesAsRead(selectedContact.id, selectedContact.type);
+                try {
+                    const res = await fetch(`/api/chat/messages?contactId=${selectedContact.id}&contactType=${selectedContact.type}`, { cache: "no-store" });
+                    if (res.ok) {
+                        const msgs = await res.json();
+                        setMessages(msgs);
+                    }
+                } catch (err) {
+                    console.error("Failed to fetch messages", err);
+                }
             };
             fetchMessages();
             interval = setInterval(fetchMessages, 3000);
@@ -114,12 +126,21 @@ export default function ChatLayout() {
         setInputMessage("");
 
         // Optimistic update or fetch immediately
-        const msgs = await getMessages(selectedContact.id, selectedContact.type);
-        setMessages(msgs);
-
-        // Refresh convos to update last message preview immediately
-        const data = await getConversations();
-        setConversations(data);
+        try {
+            const res = await fetch(`/api/chat/messages?contactId=${selectedContact.id}&contactType=${selectedContact.type}`, { cache: "no-store" });
+            if (res.ok) {
+                const msgs = await res.json();
+                setMessages(msgs);
+            }
+            
+            const convRes = await fetch("/api/chat/conversations", { cache: "no-store" });
+            if (convRes.ok) {
+                const data = await convRes.json();
+                setConversations(data);
+            }
+        } catch (err) {
+            console.error("Failed to refresh chat after send", err);
+        }
     };
 
     const filteredConversations = conversations.filter(c =>

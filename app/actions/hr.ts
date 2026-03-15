@@ -434,17 +434,20 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
             6: settings?.workHoursSaturday ?? 8,
         };
 
+        // Query JobCards instead of WorkLogs so that jobs completed via admin schedule
+        // (where actualHrs is set without creating a WorkLog record) are included.
         const whereClause: any = {
-            date: {
+            day: {
                 gte: startDate,
                 lte: endDate,
-            }
+            },
+            status: 'COMPLETED',
+            employeeId: { not: null },
+            actualHrs: { gt: 0 }
         };
 
         if (projectId && projectId !== "all") {
-            whereClause.jobCard = {
-                projectId: projectId
-            };
+            whereClause.projectId = projectId;
         }
 
         if ((sectionId && sectionId !== "all") || (subSectionId && subSectionId !== "all")) {
@@ -453,7 +456,7 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
             if (subSectionId && subSectionId !== "all") whereClause.employee.subSectionId = subSectionId;
         }
 
-        const workLogs = await prisma.workLog.findMany({
+        const jobCards = await prisma.jobCard.findMany({
             where: whereClause,
             include: {
                 employee: {
@@ -462,19 +465,15 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
                         subSection: true
                     }
                 },
-                jobCard: {
-                    include: {
-                        project: true
-                    }
-                }
+                project: true
             },
             orderBy: {
-                date: 'asc'
+                day: 'asc'
             }
         });
 
-        // Group by Employee and Date
-        const groupedLogs: Record<string, {
+        // Group by Employee + Day (using job.day as the scheduled work date)
+        const groupedJobs: Record<string, {
             employeeId: string;
             employeeName: string;
             employeeRole: string;
@@ -484,44 +483,43 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
             projects: Set<string>;
         }> = {};
 
-        workLogs.forEach(log => {
-            const dateStr = log.date.toISOString().split('T')[0];
-            const key = `${log.employeeId}_${dateStr}`;
-            
-            if (!groupedLogs[key]) {
+        jobCards.forEach(job => {
+            const workDate = job.day || job.targetDate;
+            const dateStr = workDate.toISOString().split('T')[0];
+            const key = `${job.employeeId}_${dateStr}`;
+
+            if (!groupedJobs[key]) {
                 const roleParts = [];
+                if (job.employee?.section?.name) roleParts.push(job.employee.section.name);
                 // @ts-ignore
-                if (log.employee?.section?.name) roleParts.push(log.employee.section.name);
-                // @ts-ignore
-                if (log.employee?.subSection?.name) roleParts.push(log.employee.subSection.name);
-                
-                groupedLogs[key] = {
-                    employeeId: log.employeeId,
-                    employeeName: log.employee?.name || 'Unknown',
+                if (job.employee?.subSection?.name) roleParts.push(job.employee.subSection.name);
+
+                groupedJobs[key] = {
+                    employeeId: job.employeeId!,
+                    employeeName: job.employee?.name || 'Unknown',
                     employeeRole: roleParts.length > 0 ? roleParts.join(' / ') : "Staff",
                     date: dateStr,
-                    dateObj: log.date,
+                    dateObj: workDate,
                     totalHours: 0,
                     projects: new Set<string>()
                 };
             }
-            
-            groupedLogs[key].totalHours += log.hoursSpent;
-            if (log.jobCard?.project?.name) {
-                groupedLogs[key].projects.add(log.jobCard.project.name);
+
+            groupedJobs[key].totalHours += job.actualHrs || 0;
+            if (job.project?.name) {
+                groupedJobs[key].projects.add(job.project.name);
             }
         });
 
         // Calculate Overtime
-        const overtimeRecords = Object.values(groupedLogs).map(record => {
-            // Using the naive date string explicitly prevents UTC shift on getDay()
+        const overtimeRecords = Object.values(groupedJobs).map(record => {
             const localDate = new Date(record.date + "T12:00:00Z");
             const dayOfWeek = localDate.getDay(); // 0 is Sunday
             const standardHours = standardHoursMap[dayOfWeek];
-            
+
             const overtimeHours = Math.max(0, record.totalHours - standardHours);
             const overtimePay = overtimeHours * (settings?.otRatePerHour || 0);
-            
+
             return {
                 ...record,
                 projects: Array.from(record.projects).join(", "),
@@ -531,10 +529,7 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
             };
         });
 
-        // We could filter out records with 0 overtime, but seeing regular hours is also useful context.
-        // We will return all worked days within the filter, allowing the frontend to highlight/filter OT.
-        
-        // Sort by Date DESC, then Name
+        // Sort by Date DESC, then by Name
         return overtimeRecords.sort((a, b) => {
             if (a.date !== b.date) return b.date.localeCompare(a.date);
             return a.employeeName.localeCompare(b.employeeName);
@@ -545,3 +540,4 @@ export async function getOvertimeData(startDate: Date, endDate: Date, projectId?
         throw new Error("Failed to fetch overtime records");
     }
 }
+

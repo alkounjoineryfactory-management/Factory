@@ -68,9 +68,31 @@ export default function AvailabilityDashboard() {
     };
 
     useEffect(() => {
-        fetchData(); // Initial fetch
-        const interval = setInterval(fetchData, 30000); // Poll every 30s
-        return () => clearInterval(interval);
+        let interval: ReturnType<typeof setInterval> | null = null;
+
+        const startPolling = () => {
+            if (!interval) interval = setInterval(fetchData, 30000);
+        };
+        const stopPolling = () => {
+            if (interval) { clearInterval(interval); interval = null; }
+        };
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                stopPolling();
+            } else {
+                fetchData();      // immediately refresh when tab becomes visible again
+                startPolling();
+            }
+        };
+
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        fetchData();              // initial fetch on mount
+        if (!document.hidden) startPolling();
+
+        return () => {
+            stopPolling();
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+        };
     }, []);
 
     if (!statusData) {

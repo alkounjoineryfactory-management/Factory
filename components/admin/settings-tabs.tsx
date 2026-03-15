@@ -26,16 +26,18 @@ export default function SettingsTabs({
     adminUsers: any[], systemSettings: any, storageStats: any
 }) {
     const [logoFile, setLogoFile] = useState<File | null>(null);
-    const [isLogoUploading, setIsLogoUploading] = useState(false);
+    const [faviconFile, setFaviconFile] = useState<File | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
     const [kioskEnabled, setKioskEnabled] = useState<boolean>(systemSettings?.kioskJobStartEndEnabled ?? true);
     const [editingUser, setEditingUser] = useState<{ id: string, username: string, name?: string | null, role: string, phoneNumber?: string | null, address?: string | null, basicSalary?: number } | null>(null);
 
     const handleUpdateSettings = async (e: React.FormEvent) => {
         e.preventDefault();
-        setIsLogoUploading(true);
+        setIsUploading(true);
 
         const formData = new FormData(e.target as HTMLFormElement);
         let logoUrl = systemSettings?.logoUrl;
+        let faviconUrl = systemSettings?.faviconUrl;
 
         if (logoFile) {
             try {
@@ -44,7 +46,19 @@ export default function SettingsTabs({
                 logoUrl = await uploadFile(uploadFormData);
             } catch (err) {
                 alert("Logo upload failed");
-                setIsLogoUploading(false);
+                setIsUploading(false);
+                return;
+            }
+        }
+
+        if (faviconFile) {
+            try {
+                const uploadFormData = new FormData();
+                uploadFormData.append("file", faviconFile);
+                faviconUrl = await uploadFile(uploadFormData);
+            } catch (err) {
+                alert("Favicon upload failed");
+                setIsUploading(false);
                 return;
             }
         }
@@ -57,12 +71,18 @@ export default function SettingsTabs({
         
         // Handle Switch boolean explicitly via controlled state
         settingsFormData.append("kioskJobStartEndEnabled", kioskEnabled.toString());
+        
+        // AI Key
+        const geminiApiKey = formData.get("geminiApiKey") as string;
+        if (geminiApiKey !== null) settingsFormData.append("geminiApiKey", geminiApiKey);
 
         if (logoUrl) settingsFormData.append("logoUrl", logoUrl);
+        if (faviconUrl) settingsFormData.append("faviconUrl", faviconUrl);
 
         await updateSystemSettings(settingsFormData);
-        setIsLogoUploading(false);
+        setIsUploading(false);
         setLogoFile(null);
+        setFaviconFile(null);
         alert("Settings updated successfully!");
     };
 
@@ -70,7 +90,7 @@ export default function SettingsTabs({
     return (
         <Tabs defaultValue="general" className="w-full space-y-6">
             <div className="flex justify-center">
-                <TabsList className="grid w-full max-w-xl grid-cols-5 h-14 bg-card/60 backdrop-blur-xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-full p-1 relative overflow-hidden">
+                <TabsList className="grid w-full max-w-xl grid-cols-5 h-14 bg-card/80 border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-full p-1 relative overflow-hidden">
                     <div className="absolute inset-0 bg-gradient-to-tr from-primary/5 to-transparent opacity-50 pointer-events-none"></div>
                     <TabsTrigger value="general" className="rounded-full data-[state=active]:bg-primary data-[state=active]:text-primary-foreground font-bold uppercase tracking-wider text-xs transition-all duration-300 data-[state=active]:shadow-lg data-[state=active]:shadow-primary/20">
                         <Sliders className="w-4 h-4 mr-2" /> General
@@ -86,8 +106,8 @@ export default function SettingsTabs({
             <TabsContent value="general" className="animate-in fade-in slide-in-from-bottom-4 duration-500 outline-none">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {/* Branding Settings */}
-                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card/60 backdrop-blur-xl">
-                        <CardHeader className="bg-background/40 backdrop-blur-md border-b border-black/5 dark:border-white/5 pb-5">
+                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card">
+                        <CardHeader className="bg-muted/40 border-b border-black/5 dark:border-white/5 pb-5">
                             <CardTitle className="text-xl font-black tracking-tight text-foreground flex items-center gap-3">
                                 <div className="p-2.5 rounded-xl bg-primary/10 text-primary shadow-inner border border-primary/20">
                                     <Sliders className="w-5 h-5" />
@@ -136,12 +156,27 @@ export default function SettingsTabs({
                                         <SelectTrigger className="h-11 bg-background/50 border-black/10 dark:border-white/10 shadow-inner rounded-xl">
                                             <SelectValue />
                                         </SelectTrigger>
-                                        <SelectContent className="bg-card/90 backdrop-blur-xl border-black/10 dark:border-white/10">
+                                        <SelectContent className="bg-card/95 border-black/10 dark:border-white/10">
                                             <SelectItem value="system">System Default</SelectItem>
                                             <SelectItem value="light">Light Mode</SelectItem>
                                             <SelectItem value="dark">Dark Mode</SelectItem>
                                         </SelectContent>
                                     </Select>
+                                </div>
+                                
+                                <div className="space-y-2 relative z-50">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                                        Gemini AI API Key
+                                        <Badge variant="outline" className="text-[8px] bg-indigo-50/50 text-indigo-500 border-indigo-200 uppercase tracking-widest">v1.5 Flash</Badge>
+                                    </Label>
+                                    <Input
+                                        type="password"
+                                        name="geminiApiKey"
+                                        defaultValue={systemSettings?.geminiApiKey || ""}
+                                        placeholder="AIzaSy..."
+                                        className="h-11 bg-background/50 border-black/10 dark:border-white/10 shadow-inner rounded-xl font-mono text-xs"
+                                    />
+                                    <p className="text-[9px] font-semibold text-muted-foreground uppercase tracking-widest mt-1 opacity-80">Used for meeting transcriptions and AI summaries. Overrides the .env file.</p>
                                 </div>
                                 
                                 {/* Kiosk Settings Divider */}
@@ -171,7 +206,7 @@ export default function SettingsTabs({
                                     <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Brand Logo</Label>
                                     <div className="flex items-center gap-5 p-3 bg-background/30 rounded-xl border border-black/5 dark:border-white/5 shadow-inner">
                                         {(logoFile || systemSettings?.logoUrl) && (
-                                            <div className="w-20 h-20 rounded-2xl border border-black/5 dark:border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.1)] bg-card/50 backdrop-blur-md flex items-center justify-center overflow-hidden shrink-0 group hover:scale-[1.05] transition-transform">
+                                            <div className="w-20 h-20 rounded-2xl border border-black/5 dark:border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.1)] bg-card/50 flex items-center justify-center overflow-hidden shrink-0 group hover:scale-[1.05] transition-transform">
                                                 <img
                                                     src={logoFile ? URL.createObjectURL(logoFile) : systemSettings?.logoUrl}
                                                     alt="Logo"
@@ -190,16 +225,39 @@ export default function SettingsTabs({
                                         </div>
                                     </div>
                                 </div>
-                                <Button type="submit" className="w-full h-12 rounded-xl font-bold uppercase tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20 transition-all transform hover:scale-[1.02]" disabled={isLogoUploading}>
-                                    {isLogoUploading ? "Uploading..." : "Save Changes"}
+                                <div className="space-y-2">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">App Favicon</Label>
+                                    <div className="flex items-center gap-5 p-3 bg-background/30 rounded-xl border border-black/5 dark:border-white/5 shadow-inner">
+                                        {(faviconFile || systemSettings?.faviconUrl) && (
+                                            <div className="w-12 h-12 rounded-lg border border-black/5 dark:border-white/5 shadow-[0_4px_12px_rgba(0,0,0,0.1)] bg-card/50 flex items-center justify-center overflow-hidden shrink-0 group hover:scale-[1.05] transition-transform">
+                                                <img
+                                                    src={faviconFile ? URL.createObjectURL(faviconFile) : systemSettings?.faviconUrl}
+                                                    alt="Favicon"
+                                                    className="w-full h-full object-contain p-2"
+                                                />
+                                            </div>
+                                        )}
+                                        <div className="flex-1 space-y-2">
+                                            <Input
+                                                type="file"
+                                                accept="image/x-icon,image/png,image/svg+xml"
+                                                onChange={(e) => setFaviconFile(e.target.files?.[0] || null)}
+                                                className="h-10 bg-background/50 border-black/10 dark:border-white/10 shadow-inner rounded-xl file:bg-primary file:text-primary-foreground file:font-bold file:border-0 file:rounded-md file:mr-4 file:px-4 cursor-pointer hover:file:bg-primary/90 text-xs"
+                                            />
+                                            <p className="text-[9px] font-semibold text-muted-foreground uppercase tracking-widest opacity-80 mt-1">Global App Favicon (PNG or ICO).</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <Button type="submit" className="w-full h-12 rounded-xl font-bold uppercase tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20 transition-all transform hover:scale-[1.02]" disabled={isUploading}>
+                                    {isUploading ? "Uploading..." : "Save Changes"}
                                 </Button>
                             </form>
                         </CardContent>
                     </Card>
 
                     {/* System Resources */}
-                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card/60 backdrop-blur-xl h-fit">
-                        <CardHeader className="bg-background/40 backdrop-blur-md border-b border-black/5 dark:border-white/5 pb-5">
+                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card h-fit">
+                        <CardHeader className="bg-muted/40 border-b border-black/5 dark:border-white/5 pb-5">
                             <CardTitle className="text-xl font-black tracking-tight text-foreground flex items-center gap-3">
                                 <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-500 shadow-inner border border-blue-500/20">
                                     <Paperclip className="w-5 h-5" />
@@ -231,7 +289,7 @@ export default function SettingsTabs({
                                     All chat attachments (images, videos, voice notes) are securely stored in the server's designated public folder.
                                 </p>
                                 <div className="flex flex-col sm:flex-row gap-3">
-                                    <code className="block bg-background/80 backdrop-blur-md p-3 rounded-xl text-[10px] font-mono font-bold text-foreground break-all flex-1 shadow-inner border border-black/5 dark:border-white/5">
+                                    <code className="block bg-muted/80 p-3 rounded-xl text-[10px] font-mono font-bold text-foreground break-all flex-1 shadow-inner border border-black/5 dark:border-white/5">
                                         {typeof window !== 'undefined' ? `${window.location.origin}${systemSettings?.resourceLink || '/uploads/'}` : (systemSettings?.resourceLink || '/uploads/')}
                                     </code>
                                     <Button
@@ -251,8 +309,8 @@ export default function SettingsTabs({
 
             {/* SECURITY TAB */}
             <TabsContent value="security" className="space-y-6">
-                <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card/60 backdrop-blur-xl">
-                    <CardHeader className="bg-background/40 backdrop-blur-md border-b border-black/5 dark:border-white/5 pb-5">
+                <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card">
+                    <CardHeader className="bg-muted/40 border-b border-black/5 dark:border-white/5 pb-5">
                         <CardTitle className="text-xl font-black tracking-tight text-foreground flex items-center gap-3">
                             <div className="p-2.5 rounded-xl bg-primary/10 text-primary shadow-inner border border-primary/20">
                                 <KeyRound className="w-5 h-5" />
@@ -293,8 +351,8 @@ export default function SettingsTabs({
                 </Card>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card/60 backdrop-blur-xl h-fit">
-                        <CardHeader className="bg-background/40 backdrop-blur-md border-b border-black/5 dark:border-white/5 pb-5">
+                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card h-fit">
+                        <CardHeader className="bg-muted/40 border-b border-black/5 dark:border-white/5 pb-5">
                             <CardTitle className="text-xl font-black tracking-tight text-foreground flex items-center gap-3">
                                 <div className="p-2.5 rounded-xl bg-orange-500/10 text-orange-500 shadow-inner border border-orange-500/20">
                                     <Plus className="w-5 h-5" />
@@ -335,7 +393,7 @@ export default function SettingsTabs({
                                             <SelectTrigger className="h-11 bg-background/50 border-black/10 dark:border-white/10 shadow-inner rounded-xl">
                                                 <SelectValue />
                                             </SelectTrigger>
-                                            <SelectContent className="bg-card/90 backdrop-blur-xl border-black/10 dark:border-white/10 max-h-[300px]">
+                                            <SelectContent className="bg-card/95 border-black/10 dark:border-white/10 max-h-[300px]">
                                                 <SelectItem value="ADMIN" className="font-bold text-primary">Admin</SelectItem>
                                                 <SelectItem value="MANAGER" className="font-bold text-blue-500">Manager</SelectItem>
                                                 <SelectItem value="FACTORY_MANAGER">Factory Manager</SelectItem>
@@ -374,8 +432,8 @@ export default function SettingsTabs({
                         </CardContent>
                     </Card>
 
-                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card/60 backdrop-blur-xl h-fit">
-                        <CardHeader className="bg-background/40 backdrop-blur-md border-b border-black/5 dark:border-white/5 pb-5">
+                    <Card className="rounded-3xl border border-black/5 dark:border-white/5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.12)] overflow-hidden bg-card h-fit">
+                        <CardHeader className="bg-muted/40 border-b border-black/5 dark:border-white/5 pb-5">
                             <CardTitle className="text-xl font-black tracking-tight text-foreground flex items-center gap-3">
                                 <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-500 shadow-inner border border-indigo-500/20">
                                     <User className="w-5 h-5" />
@@ -473,7 +531,7 @@ export default function SettingsTabs({
                                         <SelectTrigger className="h-11 bg-background/50 border-black/10 dark:border-white/10 shadow-inner rounded-xl">
                                             <SelectValue />
                                         </SelectTrigger>
-                                        <SelectContent className="max-h-[250px] bg-card/90 backdrop-blur-xl border-black/10 dark:border-white/10">
+                                        <SelectContent className="max-h-[250px] bg-card/95 border-black/10 dark:border-white/10">
                                             <SelectItem value="ADMIN" className="font-bold text-primary">Admin</SelectItem>
                                             <SelectItem value="MANAGER" className="font-bold text-blue-500">Manager</SelectItem>
                                             <SelectItem value="FACTORY_MANAGER">Factory Manager</SelectItem>

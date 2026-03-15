@@ -27,7 +27,7 @@ export async function getMeetings({
 
         const meetings = await prisma.meetingSummary.findMany({
             where: whereClause,
-            orderBy: { date: 'desc' },
+            orderBy: { createdAt: 'desc' },
             skip,
             take: limit + 1
         });

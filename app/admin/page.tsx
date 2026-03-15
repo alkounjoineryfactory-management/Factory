@@ -128,7 +128,7 @@ export default async function AdminPage() {
                             </Button>
                         </Link>
 
-                        <Link href="/admin/schedule" className="flex-1 sm:flex-none">
+                        <Link href="/admin/schedule" prefetch={false} className="flex-1 sm:flex-none">
                             <Button variant="outline" className="w-full sm:w-auto h-12 gap-3 bg-white/50 dark:bg-[#0f0f11]/50 border-white/10 hover:bg-white dark:hover:bg-[#1a1a1f] rounded-xl transition-all group">
                                 <CalendarDays className="w-4 h-4 text-indigo-500" />
                                 <span className="font-medium">Master Schedule</span>

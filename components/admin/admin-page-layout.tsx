@@ -13,7 +13,7 @@ export function AdminPageLayout({ title, description, children, className, actio
     return (
         <div className={cn("p-6 md:p-10 space-y-8 animate-in fade-in max-w-[1400px] mx-auto w-full relative", className)}>
             {/* Ambient background glow for headers */}
-            <div className="absolute top-0 left-1/4 w-1/2 h-48 bg-primary/5 rounded-full blur-[100px] pointer-events-none -z-10"></div>
+            <div className="absolute top-0 left-1/4 w-1/2 h-48 bg-primary/5 rounded-full pointer-events-none -z-10"></div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 relative z-10">
                 <div className="space-y-1.5">

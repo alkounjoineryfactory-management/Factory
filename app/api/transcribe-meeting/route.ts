@@ -3,17 +3,24 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-
-// Must be set in .env
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || "");
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+import { prisma } from '@/lib/prisma';
 
 export async function POST(req: Request) {
-    if (!process.env.GEMINI_API_KEY) {
-        return NextResponse.json({ success: false, error: "Missing Gemini API Key." }, { status: 500 });
-    }
-
     try {
+        const settings = await prisma.systemSettings.findUnique({
+            where: { id: "default" },
+            select: { geminiApiKey: true }
+        });
+        
+        const apiKey = settings?.geminiApiKey;
+        
+        if (!apiKey) {
+            return NextResponse.json({ success: false, error: "Missing Gemini API Key. Please configure it in Admin Settings > General." }, { status: 500 });
+        }
+
+        const genAI = new GoogleGenerativeAI(apiKey);
+        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+
         const formData = await req.formData();
         const file = formData.get('file') as File | null;
 

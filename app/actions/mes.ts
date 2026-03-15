@@ -266,6 +266,14 @@ export async function updateMesJobCardField(jobCardId: string, field: string, va
                 const diffMs = et.getTime() - st.getTime();
                 const diffHrs = Math.max(0, diffMs / (1000 * 60 * 60)); // Ensure non-negative
                 data['actualHrs'] = diffHrs;
+                
+                // If both start and end time are provided, automatically mark as COMPLETED
+                if (job.status !== 'COMPLETED') {
+                    data['status'] = 'COMPLETED';
+                    data['completedAt'] = et;
+                    data['isFinished'] = true;
+                    if (!job.actualQty) data['actualQty'] = job.targetQty || 1;
+                }
             }
         }
     }
@@ -354,7 +362,7 @@ export async function completeMesJobCard(id: string) {
     if (!job || job.status === 'COMPLETED') return; // Prevent duplicate completion
 
     let actualHrs = job.actualHrs;
-    const endTime = new Date();
+    const endTime = job.endTime || new Date(); // Use existing end time if provided, otherwise default to now
     const startTimeToUse = job.startTime || new Date(endTime.getTime() - 8 * 3600000); // default to 8 hours prior
 
     if (job.startTime) {
@@ -441,9 +449,9 @@ export async function bulkCompleteMesJobCards(updates: { id: string, startTime: 
 
             let actualHrs = 0;
             const startTimeToUse = update.startTime ? new Date(update.startTime) : job.startTime;
-            const endTimeToUse = update.endTime ? new Date(update.endTime) : new Date();
+            const endTimeToUse = update.endTime ? new Date(update.endTime) : (job.endTime || new Date()); // Preserve job.endTime if no update sent
 
-            if (startTimeToUse && update.endTime) {
+            if (startTimeToUse && endTimeToUse) {
                 const diffMs = endTimeToUse.getTime() - new Date(startTimeToUse).getTime();
                 actualHrs = Math.max(0, diffMs / (1000 * 60 * 60));
             }

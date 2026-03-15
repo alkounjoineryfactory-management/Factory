@@ -96,10 +96,18 @@ const ProjectPipeline = ({ sections, employees, machines = [], users = [], produ
     } | null>(null);
 
     const [selectedProject, setSelectedProject] = useState<ProjectData | null>(null);
+    const [selectedTimelineProject, setSelectedTimelineProject] = useState<string | null>(null);
 
-    // Filter & Sort State
+    // Filter & Sort & Pagination State
     const [searchQuery, setSearchQuery] = useState("");
     const [sortBy, setSortBy] = useState("latest"); // 'latest', 'due-asc', 'due-desc'
+    const [selectedProjectFilter, setSelectedProjectFilter] = useState("all");
+    const [currentPage, setCurrentPage] = useState(1);
+
+    // Reset page when filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [searchQuery, selectedProjectFilter]);
 
     // Delete Modal State
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -306,7 +314,11 @@ const ProjectPipeline = ({ sections, employees, machines = [], users = [], produ
 
     // --- Derived Data ---
     const filteredAndSortedData = pipelineData
-        .filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.client?.toLowerCase().includes(searchQuery.toLowerCase()) || p.projectNumber?.toLowerCase().includes(searchQuery.toLowerCase()))
+        .filter(p => {
+            const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) || p.client?.toLowerCase().includes(searchQuery.toLowerCase()) || p.projectNumber?.toLowerCase().includes(searchQuery.toLowerCase());
+            const matchesDropdown = selectedProjectFilter === "all" || p.id === selectedProjectFilter;
+            return matchesSearch && matchesDropdown;
+        })
         .sort((a, b) => {
             // Always keep COMPLETED at the bottom
             if (a.status === "COMPLETED" && b.status !== "COMPLETED") return 1;
@@ -327,6 +339,12 @@ const ProjectPipeline = ({ sections, employees, machines = [], users = [], produ
             return 0;
         });
 
+    const ITEMS_PER_PAGE = 5;
+    const totalPages = Math.ceil(filteredAndSortedData.length / ITEMS_PER_PAGE);
+    const paginatedData = selectedProjectFilter !== "all"
+        ? filteredAndSortedData
+        : filteredAndSortedData.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
 
     return (
         <div className="space-y-4 h-[calc(100vh-140px)] flex flex-col">
@@ -337,246 +355,349 @@ const ProjectPipeline = ({ sections, employees, machines = [], users = [], produ
                 </div>
             ) : (
                 <div className="relative flex-1 overflow-hidden flex flex-col">
-                    <div className="flex flex-col sm:flex-row gap-6 p-6 border-b border-black/5 dark:border-white/5 bg-background/20 backdrop-blur-md items-start sm:items-center justify-between relative z-10">
-                        <div className="relative w-full sm:w-[320px] group">
-                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                            <Input
-                                placeholder="Search projects, clients..."
-                                className="pl-10 bg-card/50 backdrop-blur-sm border-black/5 dark:border-white/5 shadow-inner focus-visible:ring-primary/30 w-full rounded-2xl h-11 transition-all duration-300"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                        </div>
-                        <Select value={sortBy} onValueChange={setSortBy}>
-                            <SelectTrigger className="w-[200px] bg-card/50 backdrop-blur-sm border-black/5 dark:border-white/5 shadow-inner rounded-2xl h-11">
-                                <SelectValue placeholder="Sort by" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="latest">Latest Added</SelectItem>
-                                <SelectItem value="due-asc">Due Date (Earliest)</SelectItem>
-                                <SelectItem value="due-desc">Due Date (Latest)</SelectItem>
-                            </SelectContent>
-                        </Select>
+                    <div className="flex flex-col sm:flex-row gap-3 p-4 border-b border-black/5 dark:border-white/5 bg-background/20 backdrop-blur-md items-start sm:items-center justify-between relative z-10 flex-wrap">
+                        {selectedProjectFilter !== "all" ? (
+                            <div className="flex items-center gap-3 flex-1">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-9 px-4 text-xs font-bold gap-2 bg-background/50 rounded-xl"
+                                    onClick={() => setSelectedProjectFilter("all")}
+                                >
+                                    ← Back to Projects
+                                </Button>
+                                <div className="flex flex-col">
+                                    <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">Pipeline View</span>
+                                    <span className="text-sm font-black text-foreground leading-tight truncate max-w-[300px]">
+                                        {filteredAndSortedData[0]?.name || "Project"}
+                                    </span>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <div className="relative w-full sm:w-[260px] group">
+                                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
+                                    <Input
+                                        placeholder="Search projects, clients..."
+                                        className="pl-10 bg-card/50 backdrop-blur-sm border-black/5 dark:border-white/5 shadow-inner focus-visible:ring-primary/30 w-full rounded-2xl h-10 transition-all duration-300"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                    />
+                                </div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <Select value={sortBy} onValueChange={setSortBy}>
+                                        <SelectTrigger className="w-[160px] bg-card/50 backdrop-blur-sm border-black/5 dark:border-white/5 shadow-inner rounded-2xl h-10 text-xs font-semibold">
+                                            <SelectValue placeholder="Sort by" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="latest">Latest Added</SelectItem>
+                                            <SelectItem value="due-asc">Due Date (Earliest)</SelectItem>
+                                            <SelectItem value="due-desc">Due Date (Latest)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <span className="text-xs font-semibold text-muted-foreground bg-background/50 border border-black/5 dark:border-white/5 px-3 py-2 rounded-xl h-10 flex items-center">
+                                        {filteredAndSortedData.length} projects
+                                    </span>
+                                </div>
+                            </>
+                        )}
                     </div>
 
-                    <ScrollArea className="w-full flex-1 pb-4">
-                        <div className="w-max min-w-full p-4">
-                            <Table>
-                                <TableHeader className="bg-background/40 backdrop-blur-md sticky top-0 z-20 border-b border-black/5 dark:border-white/5 shadow-[0_4px_20px_rgb(0,0,0,0.02)]">
-                                    <TableRow className="hover:bg-transparent border-none">
-                                        <TableHead className="w-[250px] font-bold text-foreground pl-6 h-14 border-r border-black/5 dark:border-white/5 tracking-wider">Project</TableHead>
-                                        {/* Dynamic Stage Headers from Sections */}
-                                        {sections.map(section => (
-                                            <TableHead key={section.id} className="text-center font-bold text-muted-foreground min-w-[250px] md:min-w-[200px] h-14 border-r border-black/5 dark:border-white/5 px-4 tracking-wider">
-                                                <div className="flex items-center justify-between group cursor-default">
-                                                    <span className="text-foreground/80 group-hover:text-foreground transition-colors">{section.name}</span>
-                                                    <Badge className="text-[10px] h-5 px-1.5 font-bold bg-primary/10 text-primary hover:bg-primary/20 transition-colors shadow-none border-none">
-                                                        {section.machines?.length || 0} M
+                    {/* VIEW: Card Grid (default) */}
+                    {selectedProjectFilter === "all" ? (
+                        <ScrollArea className="flex-1">
+                            <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                                {paginatedData.length === 0 ? (
+                                    <div className="col-span-full text-center py-20 text-muted-foreground text-sm">No projects found.</div>
+                                ) : paginatedData.map((project) => {
+                                    const totalJobs = Object.values(project.stages).reduce((sum: number, s: any) => sum + (s.jobCardCount || 0), 0);
+                                    const completedSections = Object.values(project.stages).filter((s: any) => s.status === "COMPLETED").length;
+                                    const totalSectionsCount = sections.length;
+                                    const progressPct = totalSectionsCount > 0 ? Math.round((completedSections / totalSectionsCount) * 100) : 0;
+                                    const isOverdue = project.deadline && new Date(project.deadline) < new Date() && project.status !== "COMPLETED";
+                                    return (
+                                        <div
+                                            key={project.id}
+                                            onClick={() => setSelectedProjectFilter(project.id)}
+                                            className={cn(
+                                                "group relative bg-card/60 backdrop-blur-xl border rounded-3xl p-5 cursor-pointer transition-all duration-300 hover:scale-[1.02] hover:shadow-xl flex flex-col gap-3",
+                                                project.status === "COMPLETED" ? "border-black/5 dark:border-white/5 opacity-60 grayscale-[0.4]" : "border-black/5 dark:border-white/5 hover:border-primary/30 hover:shadow-primary/5"
+                                            )}
+                                        >
+                                            <div className="absolute inset-0 rounded-3xl bg-gradient-to-br from-primary/0 to-primary/0 group-hover:from-primary/5 group-hover:to-transparent transition-all duration-500 pointer-events-none" />
+                                            <div className="flex items-start justify-between gap-2 relative z-10">
+                                                <Badge className={cn("text-[9px] uppercase tracking-widest font-bold h-5 px-2 shadow-none border-none", project.status === "COMPLETED" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-blue-500/10 text-blue-600 dark:text-blue-400")}>
+                                                    {project.status === "COMPLETED" ? "Completed" : "Active"}
+                                                </Badge>
+                                                <div className="flex items-center gap-0.5">
+                                                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10 opacity-0 group-hover:opacity-100 transition-all" onClick={(e) => { e.stopPropagation(); setSelectedProject(project); }} title="View Details"><Eye className="w-3.5 h-3.5" /></Button>
+                                                    <Button variant="ghost" size="icon" className={cn("h-7 w-7 rounded-full opacity-0 group-hover:opacity-100 transition-all", project.status === "COMPLETED" ? "text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-500/20" : "text-muted-foreground hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/20")} onClick={(e) => { e.stopPropagation(); handleProjectCompletion(project.id, project.status); }} title={project.status === "COMPLETED" ? "Mark Active" : "Mark Complete"}><CheckCircle2 className="w-3.5 h-3.5" /></Button>
+                                                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 opacity-0 group-hover:opacity-100 transition-all" onClick={(e) => { e.stopPropagation(); setProjectToDelete({ id: project.id, name: project.name }); setDeleteConfirmationText(""); setDeleteModalOpen(true); }} title="Delete Project"><Trash2 className="w-3.5 h-3.5" /></Button>
+                                                </div>
+                                            </div>
+                                            <div className="relative z-10 flex-1">
+                                                {project.projectNumber && <span className="text-[10px] text-primary font-mono tracking-widest font-bold bg-primary/10 px-2 py-0.5 rounded-full inline-block mb-1">{project.projectNumber}</span>}
+                                                <h3 className={cn("font-black text-lg leading-tight tracking-tight truncate", project.status === "COMPLETED" ? "line-through text-muted-foreground" : "text-foreground group-hover:text-primary transition-colors")}>{project.name}</h3>
+                                                {project.client && <p className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5 mt-1 truncate"><User className="w-3 h-3 text-primary/60" /> {project.client}</p>}
+                                            </div>
+                                            <div className="relative z-10 space-y-1">
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Progress</span>
+                                                    <span className="text-[10px] font-bold text-foreground">{completedSections}/{totalSectionsCount} sections</span>
+                                                </div>
+                                                <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                                                    <div className={cn("h-full rounded-full transition-all duration-700", project.status === "COMPLETED" ? "bg-emerald-500" : "bg-primary")} style={{ width: `${progressPct}%` }} />
+                                                </div>
+                                            </div>
+                                            <div className="relative z-10 flex items-center justify-between pt-1 border-t border-black/5 dark:border-white/5">
+                                                {project.deadline ? (
+                                                    <span className={cn("text-[10px] font-bold flex items-center gap-1", isOverdue ? "text-destructive" : "text-muted-foreground")}>
+                                                        <CalendarDays className="w-3 h-3" />
+                                                        {isOverdue ? "Overdue · " : "Due · "}{format(new Date(project.deadline), "MMM d, yyyy")}
+                                                    </span>
+                                                ) : <span className="text-[10px] text-muted-foreground/50">No deadline</span>}
+                                                <span className="text-[10px] font-bold text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full">{totalJobs} jobs</span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </ScrollArea>
+                    ) : (
+                        /* VIEW: Single Project Pipeline — rich section detail rows */
+                        (() => {
+                            const activeProject = pipelineData.find(p => p.id === selectedProjectFilter);
+                            if (!activeProject) return (
+                                <div className="flex-1 flex items-center justify-center text-muted-foreground text-sm">Project not found.</div>
+                            );
+
+                            const totalJobs = Object.values(activeProject.stages).reduce((sum: number, s: any) => sum + (s.jobCardCount || 0), 0);
+                            const completedCount = sections.filter((sec: any) => activeProject.stages[sec.name]?.status === "COMPLETED").length;
+                            const progressPct = sections.length > 0 ? Math.round((completedCount / sections.length) * 100) : 0;
+                            const isOverdue = activeProject.deadline && new Date(activeProject.deadline) < new Date() && activeProject.status !== "COMPLETED";
+
+                            return (
+                                <ScrollArea className="flex-1">
+                                    <div className="p-5 space-y-5">
+
+                                        {/* ── Project Info Header Card ── */}
+                                        <div className="rounded-3xl border border-black/5 dark:border-white/5 bg-card/60 backdrop-blur-xl p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center shadow-sm">
+                                            <div className="flex-1 min-w-0 space-y-1">
+                                                {activeProject.projectNumber && (
+                                                    <span className="text-[10px] text-primary font-mono tracking-widest font-bold bg-primary/10 px-2 py-0.5 rounded-full inline-block">{activeProject.projectNumber}</span>
+                                                )}
+                                                <h2 className="text-2xl font-black tracking-tight text-foreground">{activeProject.name}</h2>
+                                                {activeProject.client && (
+                                                    <p className="text-sm text-muted-foreground flex items-center gap-1.5 font-semibold"><User className="w-3.5 h-3.5 text-primary/60" />{activeProject.client}</p>
+                                                )}
+                                                <div className="flex flex-wrap items-center gap-3 pt-1">
+                                                    <Badge className={cn("text-xs font-bold px-3 shadow-none border-none", activeProject.status === "COMPLETED" ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-blue-500/10 text-blue-600 dark:text-blue-400")}>
+                                                        {activeProject.status === "COMPLETED" ? "Completed" : "Active"}
                                                     </Badge>
-                                                </div>
-                                            </TableHead>
-                                        ))}
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredAndSortedData.map((project) => (
-                                        <TableRow key={project.id} className={cn("group hover:bg-primary/5 transition-all duration-300 border-b border-black/5 dark:border-white/5 align-top", project.status === "COMPLETED" && "opacity-60 bg-muted/30 grayscale-[0.5]")}>
-                                            {/* Project Info Column */}
-                                            <TableCell className="font-medium p-6 border-r border-black/5 dark:border-white/5 bg-background/20 backdrop-blur-md sticky left-0 z-10 transition-colors">
-                                                <div className="flex flex-col gap-3 items-start w-full">
-                                                    <div className="flex items-start justify-between w-full gap-2">
-                                                        <div className="flex flex-col gap-1 w-[calc(100%-60px)]">
-                                                            {project.projectNumber && (
-                                                                <span className="text-[10px] text-primary font-mono tracking-widest font-bold bg-primary/10 px-2 py-0.5 rounded-full w-fit mb-0.5">
-                                                                    {project.projectNumber}
-                                                                </span>
-                                                            )}
-                                                            <span className={cn("text-base font-black leading-tight tracking-tight mt-0.5 truncate w-full", project.status === "COMPLETED" ? "text-muted-foreground line-through" : "text-foreground group-hover:text-primary transition-colors")}>
-                                                                {project.name}
-                                                            </span>
-                                                            {project.client && (
-                                                                <span className="text-xs text-muted-foreground font-semibold flex items-center gap-1.5 mt-1 truncate w-full">
-                                                                    <User className="w-3.5 h-3.5 text-primary/70" /> {project.client}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        <div className="flex gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-7 w-7 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
-                                                                onClick={() => setSelectedProject(project)}
-                                                                title="View Project Details"
-                                                            >
-                                                                <Eye className="w-4 h-4" />
-                                                            </Button>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className={cn("h-7 w-7 rounded-full", project.status === "COMPLETED" ? "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-500/20" : "text-muted-foreground hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-500/20")}
-                                                                onClick={() => handleProjectCompletion(project.id, project.status)}
-                                                                title={project.status === "COMPLETED" ? "Mark as Active" : "Mark as Completed"}
-                                                            >
-                                                                <CheckCircle2 className="w-4 h-4" />
-                                                            </Button>
-                                                            {/* Assuming only admins see this page or component, we can show delete for all here. If strict role check is needed explicitly in UI, pass role as prop. backend is secured. */}
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-7 w-7 rounded-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                                                onClick={() => {
-                                                                    setProjectToDelete({ id: project.id, name: project.name });
-                                                                    setDeleteConfirmationText("");
-                                                                    setDeleteModalOpen(true);
-                                                                }}
-                                                                title="Delete Project"
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </Button>
-                                                        </div>
-                                                    </div>
-
-                                                    {project.deadline && (
-                                                        <div className={cn("text-xs px-2 py-1 rounded-md flex items-center gap-1.5 w-fit border",
-                                                            project.status === "COMPLETED" ? "bg-muted text-muted-foreground border-transparent" :
-                                                                new Date(project.deadline) < new Date() ? "bg-destructive/5 text-destructive border-destructive/20" : "bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-500/10 dark:border-emerald-500/20")}>
+                                                    {activeProject.deadline && (
+                                                        <span className={cn("text-xs flex items-center gap-1 font-semibold", isOverdue ? "text-destructive" : "text-muted-foreground")}>
                                                             <CalendarDays className="w-3.5 h-3.5" />
-                                                            <span className="font-medium whitespace-nowrap">Due: {format(new Date(project.deadline), "MMM d, yyyy")}</span>
-                                                        </div>
+                                                            {isOverdue ? "Overdue · " : "Due · "}{format(new Date(activeProject.deadline), "MMM d, yyyy")}
+                                                        </span>
                                                     )}
+                                                    <span className="text-xs text-muted-foreground font-semibold">{totalJobs} total jobs</span>
                                                 </div>
-                                            </TableCell>
+                                            </div>
 
-                                            {/* Dynamic Stage Columns */}
-                                            {sections.map(section => {
-                                                const data = project.stages[section.name];
-                                                // data structure: { status, workers: {name, hours}[], totalHours, jobCardCount }
+                                            {/* Progress ring */}
+                                            <div className="flex flex-col items-center gap-1.5 shrink-0">
+                                                <div className="relative w-20 h-20">
+                                                    <svg className="w-full h-full -rotate-90" viewBox="0 0 80 80">
+                                                        <circle cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="7" className="text-muted/20" />
+                                                        <circle cx="40" cy="40" r="34" fill="none" strokeWidth="7"
+                                                            strokeDasharray={`${2 * Math.PI * 34}`}
+                                                            strokeDashoffset={`${2 * Math.PI * 34 * (1 - progressPct / 100)}`}
+                                                            strokeLinecap="round"
+                                                            className={cn("transition-all duration-700", activeProject.status === "COMPLETED" ? "stroke-emerald-500" : "stroke-primary")} />
+                                                    </svg>
+                                                    <span className="absolute inset-0 flex items-center justify-center text-lg font-black text-foreground">{progressPct}%</span>
+                                                </div>
+                                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">{completedCount}/{sections.length} Sections</span>
+                                            </div>
 
-                                                const isCompleted = data?.status === "COMPLETED";
-                                                const hasData = data && data.jobCardCount > 0;
+                                            {/* Action buttons */}
+                                            <div className="flex gap-2 shrink-0">
+                                                <Button variant="outline" size="sm" className="h-9 px-3 text-xs font-bold gap-1.5 rounded-xl" onClick={() => setSelectedProject(activeProject)}>
+                                                    <Eye className="w-3.5 h-3.5" /> Details
+                                                </Button>
+                                                <Button variant="outline" size="sm" className={cn("h-9 px-3 text-xs font-bold gap-1.5 rounded-xl", activeProject.status === "COMPLETED" ? "text-emerald-600 border-emerald-200 dark:border-emerald-500/30" : "")} onClick={() => handleProjectCompletion(activeProject.id, activeProject.status)}>
+                                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                                    {activeProject.status === "COMPLETED" ? "Mark Active" : "Mark Complete"}
+                                                </Button>
+                                                <Button variant="outline" size="sm" className="h-9 w-9 p-0 rounded-xl text-destructive hover:bg-destructive/5 hover:border-destructive/30" onClick={() => { setProjectToDelete({ id: activeProject.id, name: activeProject.name }); setDeleteConfirmationText(""); setDeleteModalOpen(true); }}>
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </Button>
+                                            </div>
+                                        </div>
 
-                                                return (
-                                                    <TableCell
-                                                        key={section.id}
-                                                        className="p-3 border-r border-black/5 dark:border-white/5 min-w-[200px] align-top bg-transparent hover:bg-primary/5 cursor-pointer transition-all duration-300 relative group/cell"
-                                                        onClick={() => {
-                                                            setSelectedStage({
-                                                                sectionName: section.name,
-                                                                sectionIds: section.id, // passing ID to use in Add Task
-                                                                projectName: project.name,
-                                                                projectId: project.id,
-                                                                jobs: data?.jobs || []
-                                                            });
-                                                        }}
-                                                    >
-                                                        <div className="absolute inset-0 bg-gradient-to-br from-primary/0 to-primary/0 group-hover/cell:from-primary/5 group-hover/cell:to-transparent transition-colors duration-500 pointer-events-none"></div>
-                                                        <div className="flex flex-col gap-2 min-h-[90px] relative z-10 w-full">
-                                                            {hasData ? (
-                                                                <div className="flex flex-col gap-2 h-full w-full">
-                                                                    {/* Status Badge */}
-                                                                    <div className="flex justify-between items-center w-full">
-                                                                        <Badge
-                                                                            variant="outline"
-                                                                            className={cn(
-                                                                                "text-[9px] uppercase tracking-widest h-5 px-2 font-bold shadow-sm border-none transition-colors",
-                                                                                isCompleted
-                                                                                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover/cell:bg-emerald-500/20"
-                                                                                    : "bg-blue-500/10 text-blue-600 dark:text-blue-400 group-hover/cell:bg-blue-500/20"
-                                                                            )}
-                                                                        >
-                                                                            {isCompleted ? "COMPLETED" : "IN PROGRESS"}
+                                        {/* ── Section Detail Table ── */}
+                                        <div className="rounded-2xl border border-black/5 dark:border-white/5 overflow-hidden bg-card/40 backdrop-blur-md shadow-sm">
+                                            <Table>
+                                                <TableHeader className="bg-background/60 backdrop-blur-md">
+                                                    <TableRow className="hover:bg-transparent border-b border-black/5 dark:border-white/5">
+                                                        <TableHead className="w-[180px] font-bold text-foreground pl-5 h-11 text-xs uppercase tracking-widest"># Section</TableHead>
+                                                        <TableHead className="w-[140px] font-bold text-foreground h-11 text-xs uppercase tracking-widest">Status</TableHead>
+                                                        <TableHead className="font-bold text-foreground h-11 text-xs uppercase tracking-widest">Workers</TableHead>
+                                                        <TableHead className="w-[90px] font-bold text-foreground h-11 text-xs uppercase tracking-widest text-right pr-4">Hours</TableHead>
+                                                        <TableHead className="w-[80px] font-bold text-foreground h-11 text-xs uppercase tracking-widest text-center">Jobs</TableHead>
+                                                        <TableHead className="w-[200px] font-bold text-foreground h-11 text-xs uppercase tracking-widest">Machines</TableHead>
+                                                        <TableHead className="w-[100px] font-bold text-foreground h-11 text-xs uppercase tracking-widest text-right pr-5">Actions</TableHead>
+                                                    </TableRow>
+                                                </TableHeader>
+                                                <TableBody>
+                                                    {sections.map((section: any, idx: number) => {
+                                                        const data: StageData | undefined = activeProject.stages[section.name];
+                                                        const isCompleted = data?.status === "COMPLETED";
+                                                        const isPending = !data || data.jobCardCount === 0;
+                                                        const sectionMachines: any[] = section.machines || [];
+
+                                                        return (
+                                                            <TableRow key={section.id}
+                                                                className={cn("border-b border-black/5 dark:border-white/5 hover:bg-primary/5 transition-all group",
+                                                                    isCompleted && "bg-emerald-50/30 dark:bg-emerald-500/5"
+                                                                )}>
+
+                                                                {/* Section name */}
+                                                                <TableCell className="pl-5 py-4 font-bold text-sm text-foreground">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="w-5 h-5 rounded-full bg-muted flex items-center justify-center text-[10px] font-black text-muted-foreground shrink-0">{idx + 1}</span>
+                                                                        {section.name}
+                                                                    </div>
+                                                                </TableCell>
+
+                                                                {/* Status */}
+                                                                <TableCell className="py-4">
+                                                                    {isPending ? (
+                                                                        <Badge variant="outline" className="text-[10px] uppercase tracking-widest font-bold border-dashed text-muted-foreground/60">Not Started</Badge>
+                                                                    ) : (
+                                                                        <Badge variant="outline" className={cn("text-[10px] uppercase tracking-widest font-bold border-none",
+                                                                            isCompleted
+                                                                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                                                                : "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                                                                        )}>
+                                                                            {isCompleted ? "Completed" : "In Progress"}
                                                                         </Badge>
-                                                                        <span className="text-[10px] font-mono font-bold text-muted-foreground/50 group-hover/cell:text-primary transition-colors">
-                                                                            {data.totalHours}h
-                                                                        </span>
-                                                                    </div>
+                                                                    )}
+                                                                </TableCell>
 
-                                                                    {/* Workers List */}
-                                                                    <div className="flex flex-col gap-1.5 mt-1.5 bg-card/40 backdrop-blur-md p-2.5 rounded-xl border border-black/5 dark:border-white/5 shadow-sm group-hover/cell:border-primary/20 transition-colors w-full">
-                                                                        <span className="text-[9px] font-black text-muted-foreground/70 uppercase tracking-widest mb-0.5">Workforce</span>
-                                                                        {data.workers.length > 0 ? (
-                                                                            data.workers.map((w: any, idx: number) => (
-                                                                                <div key={idx} className="flex justify-between items-center text-xs w-full">
-                                                                                    <span className="text-foreground font-medium truncate w-[60%]">{w.name}</span>
-                                                                                    <div className="h-[1px] flex-1 bg-border/40 mx-2 border-dashed"></div>
-                                                                                    <span className="text-muted-foreground font-mono font-bold text-[10px] bg-background/50 px-1.5 py-0.5 rounded-md">{w.hours}h</span>
-                                                                                </div>
-                                                                            ))
-                                                                        ) : (
-                                                                            <div className="text-[10px] text-muted-foreground italic text-center py-1">No logs yet</div>
-                                                                        )}
-                                                                    </div>
-
-                                                                    <div className="mt-auto pt-2 flex items-center justify-between text-[10px] font-bold tracking-wide text-muted-foreground w-full">
-                                                                        <span className="group-hover/cell:text-foreground transition-colors">{data.jobCardCount} Jobs</span>
-                                                                        <div className="flex items-center gap-1">
-                                                                            {!isCompleted && (
-                                                                                <Button
-                                                                                    variant="ghost"
-                                                                                    size="icon"
-                                                                                    className="h-6 w-6 rounded-full text-muted-foreground opacity-0 group-hover/cell:opacity-100 hover:text-emerald-500 hover:bg-emerald-500/10 transition-all transform scale-90 hover:scale-100"
-                                                                                    onClick={async (e) => {
-                                                                                        e.stopPropagation();
-                                                                                        if (confirm(`Mark all tasks in ${section.name} as completed?`)) {
-                                                                                            try {
-                                                                                                await markSectionComplete(project.id, section.id);
-                                                                                                fetchData();
-                                                                                            } catch (err) {
-                                                                                                console.error(err);
-                                                                                                alert("Failed to mark section as completed.");
-                                                                                            }
-                                                                                        }
-                                                                                    }}
-                                                                                    title="Mark Section Complete"
-                                                                                >
-                                                                                    <CheckCheck className="w-3 h-3" />
-                                                                                </Button>
-                                                                            )}
-                                                                            <Button
-                                                                                variant="ghost"
-                                                                                size="icon"
-                                                                                className="h-6 w-6 rounded-full text-muted-foreground opacity-50 group-hover/cell:opacity-100 group-hover/cell:bg-primary/10 group-hover/cell:text-primary transition-all transform scale-90 hover:scale-100"
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    handleAddTask(project.id, section.id);
-                                                                                }}
-                                                                                title="Add Task"
-                                                                            >
-                                                                                <Plus className="w-3 h-3" />
-                                                                            </Button>
+                                                                {/* Workers */}
+                                                                <TableCell className="py-4">
+                                                                    {data?.workers && data.workers.length > 0 ? (
+                                                                        <div className="flex flex-wrap gap-1.5">
+                                                                            {data.workers.map((w, i) => (
+                                                                                <span key={i} className="inline-flex items-center gap-1 text-xs bg-muted/60 text-foreground font-semibold px-2 py-0.5 rounded-full border border-black/5 dark:border-white/5">
+                                                                                    <User className="w-2.5 h-2.5 text-primary/60" />
+                                                                                    {w.name}
+                                                                                    <span className="text-muted-foreground font-mono text-[10px]">{w.hours}h</span>
+                                                                                </span>
+                                                                            ))}
                                                                         </div>
+                                                                    ) : (
+                                                                        <span className="text-xs text-muted-foreground/40 italic">—</span>
+                                                                    )}
+                                                                </TableCell>
+
+                                                                {/* Hours */}
+                                                                <TableCell className="py-4 text-right pr-4">
+                                                                    <span className={cn("font-mono font-bold text-sm", data?.totalHours ? "text-foreground" : "text-muted-foreground/40")}>
+                                                                        {data?.totalHours ? `${data.totalHours}h` : "—"}
+                                                                    </span>
+                                                                </TableCell>
+
+                                                                {/* Jobs (clickable) */}
+                                                                <TableCell className="py-4 text-center">
+                                                                    <button
+                                                                        onClick={() => setSelectedStage({ sectionName: section.name, sectionIds: section.id, projectName: activeProject.name, projectId: activeProject.id, jobs: data?.jobs || [] })}
+                                                                        className={cn("font-bold text-sm rounded-lg px-2 py-0.5 transition-colors",
+                                                                            data?.jobCardCount
+                                                                                ? "text-foreground hover:text-primary hover:bg-primary/10 cursor-pointer"
+                                                                                : "text-muted-foreground/40 cursor-default"
+                                                                        )}>
+                                                                        {data?.jobCardCount || 0}
+                                                                    </button>
+                                                                </TableCell>
+
+                                                                {/* Machines */}
+                                                                <TableCell className="py-4">
+                                                                    {sectionMachines.length > 0 ? (
+                                                                        <div className="flex flex-wrap gap-1">
+                                                                            {sectionMachines.map((m: any) => (
+                                                                                <span key={m.id || m.name} className="text-[10px] bg-muted/80 text-muted-foreground font-semibold px-1.5 py-0.5 rounded-md border border-black/5 dark:border-white/5">
+                                                                                    {m.name}
+                                                                                </span>
+                                                                            ))}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="text-xs text-muted-foreground/40 italic">—</span>
+                                                                    )}
+                                                                </TableCell>
+
+                                                                {/* Actions (visible on row hover) */}
+                                                                <TableCell className="py-4 pr-5">
+                                                                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                                                                        {!isCompleted && data && data.jobCardCount > 0 && (
+                                                                            <Button variant="ghost" size="icon"
+                                                                                className="h-7 w-7 rounded-full hover:text-emerald-500 hover:bg-emerald-500/10"
+                                                                                title="Mark Section Complete"
+                                                                                onClick={async () => {
+                                                                                    if (confirm(`Mark "${section.name}" as completed?`)) {
+                                                                                        try { await markSectionComplete(activeProject.id, section.id); fetchData(); }
+                                                                                        catch { alert("Failed to mark section as completed."); }
+                                                                                    }
+                                                                                }}>
+                                                                                <CheckCheck className="w-3.5 h-3.5" />
+                                                                            </Button>
+                                                                        )}
+                                                                        <Button variant="ghost" size="icon"
+                                                                            className="h-7 w-7 rounded-full hover:text-primary hover:bg-primary/10"
+                                                                            title="Add Job Card"
+                                                                            onClick={() => handleAddTask(activeProject.id, section.id)}>
+                                                                            <Plus className="w-3.5 h-3.5" />
+                                                                        </Button>
                                                                     </div>
-                                                                </div>
-                                                            ) : (
-                                                                <div className="flex-1 w-full flex items-center justify-center min-h-[80px] border border-dashed border-black/5 dark:border-white/5 rounded-2xl group-hover/cell:border-primary/40 group-hover/cell:bg-primary/5 transition-all duration-300 opacity-40 hover:opacity-100 backdrop-blur-sm">
-                                                                    <Button
-                                                                        variant="ghost"
-                                                                        size="icon"
-                                                                        className="h-10 w-10 rounded-full text-muted-foreground bg-background/50 hover:bg-primary hover:text-primary-foreground shadow-sm transform hover:scale-110 transition-all duration-300"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            handleAddTask(project.id, section.id);
-                                                                        }}
-                                                                    >
-                                                                        <Plus className="w-5 h-5" />
-                                                                    </Button>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                );
-                                            })}
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        );
+                                                    })}
+                                                </TableBody>
+                                            </Table>
+                                        </div>
+                                    </div>
+                                </ScrollArea>
+                            );
+                        })()
+                    )}
+
+                    {/* Pagination (list view only) */}
+                    {selectedProjectFilter === "all" && totalPages > 1 && (
+                        <div className="flex items-center justify-between px-6 py-3 border-t border-black/5 dark:border-white/5 bg-background/20 backdrop-blur-md shrink-0">
+                            <div className="text-xs font-semibold text-muted-foreground">
+                                Showing <span className="text-foreground">{((currentPage - 1) * ITEMS_PER_PAGE) + 1}</span>–<span className="text-foreground">{Math.min(currentPage * ITEMS_PER_PAGE, filteredAndSortedData.length)}</span> of <span className="text-foreground">{filteredAndSortedData.length}</span> projects
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <Button variant="outline" size="sm" className="h-8 px-3 text-xs font-bold bg-background/50" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>← Prev</Button>
+                                <div className="flex items-center gap-1">
+                                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                        let pageNum = i + 1;
+                                        if (totalPages > 5 && currentPage > 3) { pageNum = currentPage - 2 + i; if (pageNum > totalPages) pageNum = totalPages - (4 - i); }
+                                        return <button key={pageNum} onClick={() => setCurrentPage(pageNum)} className={cn("w-8 h-8 rounded-lg text-xs font-bold flex items-center justify-center transition-all", currentPage === pageNum ? "bg-primary text-primary-foreground shadow-md" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>{pageNum}</button>;
+                                    })}
+                                </div>
+                                <Button variant="outline" size="sm" className="h-8 px-3 text-xs font-bold bg-background/50" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>Next →</Button>
+                            </div>
                         </div>
-                        <ScrollBar orientation="horizontal" />
-                    </ScrollArea>
+                    )}
                 </div>
             )}
 
             <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
+
+
                 <DialogContent className="sm:max-w-[700px]">
                     <DialogHeader>
                         <DialogTitle>Add Job Card</DialogTitle>

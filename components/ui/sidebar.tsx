@@ -21,7 +21,6 @@ import {
     FileText
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getTotalUnreadCount } from "@/app/actions";
 import { Badge } from "@/components/ui/badge";
 import { LogoutButton } from "@/components/admin/logout-button";
 
@@ -49,16 +48,29 @@ export function Sidebar({ user, systemSettings }: { user?: { username: string; r
     useEffect(() => {
         const fetchUnread = async () => {
             try {
-                const count = await getTotalUnreadCount();
-                setUnreadCount(count);
+                const res = await fetch("/api/chat/unread", { cache: "no-store" });
+                if (res.ok) {
+                    const data = await res.json();
+                    setUnreadCount(data.count || 0);
+                }
             } catch (e) {
                 console.error("Failed to fetch unread count", e);
             }
         };
+        
+        // Always fetch once on load or navigation to show current count
         fetchUnread();
-        const interval = setInterval(fetchUnread, 5000);
-        return () => clearInterval(interval);
-    }, []);
+        
+        // Only run polling loop if we are actively viewing the messages page
+        let interval: NodeJS.Timeout | undefined;
+        if (pathname === "/admin/messages") {
+            interval = setInterval(fetchUnread, 10000);
+        }
+        
+        return () => {
+            if (interval) clearInterval(interval);
+        };
+    }, [pathname]);
 
     // Helper for initials
     const initials = user?.username ? user.username.substring(0, 1).toUpperCase() : "A";
@@ -66,7 +78,7 @@ export function Sidebar({ user, systemSettings }: { user?: { username: string; r
     return (
         <div className="w-64 h-screen bg-card/40 dark:bg-[#0f0f11]/60 backdrop-blur-3xl border-r border-black/5 dark:border-white/5 shadow-[8px_0_30px_rgb(0,0,0,0.04)] flex flex-col fixed left-0 top-0 z-50 transition-colors duration-300 overflow-hidden">
             {/* Ambient decorative glow */}
-            <div className="absolute -left-32 -top-32 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px] pointer-events-none -z-10 animate-pulse duration-[10000ms]"></div>
+            <div className="absolute -left-32 -top-32 w-64 h-64 bg-indigo-500/20 rounded-full blur-[100px] pointer-events-none -z-10"></div>
 
             <div className="py-8 px-6 border-b border-black/5 dark:border-white/5 flex items-center justify-center w-full relative z-10 min-h-[120px]">
                 {systemSettings?.logoUrl ? (

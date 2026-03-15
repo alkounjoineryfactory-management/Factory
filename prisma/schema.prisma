@@ -350,11 +350,15 @@ model SystemSettings {
   id          String   @id @default("default")
   factoryName String   @default("Factory Manager")
   logoUrl     String?
+  faviconUrl  String?
   resourceLink String?  @default("/uploads/")
   
   // Theme Engine
   primaryColor String  @default("#01cd74")
   themeMode    String  @default("system")
+  
+  // AI Keys
+  geminiApiKey String?
   
   // Kiosk App Controls
   kioskJobStartEndEnabled Boolean @default(true)

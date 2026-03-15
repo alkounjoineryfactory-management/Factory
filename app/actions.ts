@@ -1244,8 +1244,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
                     }
                 },
                 include: {
-                    project: true,
-                    logs: true // Include logs to calculate actual hours
+                    project: true
                 }
             }
         }
@@ -1272,8 +1271,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
                 },
                 include: {
                     project: true,
-                    employee: true,
-                    logs: true // Include logs here too
+                    employee: true
                 }
             }
         },
@@ -1312,7 +1310,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
         // Fill with tasks
         emp.jobCards.forEach(job => {
             const dateKey = formatDate(job.targetDate);
-            const actualHours = job.actualHrs + job.logs.reduce((sum, log) => sum + log.hoursSpent, 0);
+            const actualHours = job.actualHrs; // actualHrs is the source of truth (same as Reports/Schedule views)
             const plannedHours = job.budgetedLabourHrs || job.targetHours || 0;
 
             if (schedule[dateKey]) {
@@ -1370,7 +1368,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
 
         mach.jobCards.forEach(job => {
             const dateKey = formatDate(job.targetDate);
-            const actualHours = job.actualHrs + job.logs.reduce((sum, log) => sum + log.hoursSpent, 0);
+            const actualHours = job.actualHrs; // actualHrs is the source of truth
             const plannedHours = job.budgetedLabourHrs || job.targetHours || 0;
 
             if (schedule[dateKey]) {
@@ -1404,8 +1402,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
             targetDate: { gte: startDate, lte: queryEndDate }
         },
         include: {
-            project: true,
-            logs: true
+            project: true
         }
     });
 
@@ -1427,7 +1424,7 @@ export async function getWeeklyResourceSchedule(startDateStr: string, endDateStr
 
         userJobs.forEach(job => {
             const dateKey = formatDate(job.targetDate);
-            const actualHours = job.actualHrs + job.logs.reduce((sum, log) => sum + log.hoursSpent, 0);
+            const actualHours = job.actualHrs; // actualHrs is the source of truth
             const plannedHours = job.budgetedLabourHrs || job.targetHours || 0;
 
             if (schedule[dateKey]) {
@@ -1499,8 +1496,7 @@ export async function getProjectPipeline() {
                     targetDate: true,
                     targetQty: true,
                     isFinished: true,
-                    employee: { select: { id: true, name: true } },
-                    logs: { select: { hoursSpent: true } }
+                    employee: { select: { id: true, name: true } }
                 }
             },
             productionOrders: {
@@ -1526,18 +1522,19 @@ export async function getProjectPipeline() {
             }
 
             // 2. Aggregate Employee Data & Hours
+            // Use job.actualHrs as the source of truth — this is the same field the Reports and Schedule views
+            // display. Some jobs have actualHrs set via admin schedule (startTime/endTime diff) without a
+            // corresponding WorkLog record, so summing logs alone misses those hours.
             const employeeMap = new Map<string, { name: string, hours: number }>();
             let sectionTotalHours = 0;
 
             stageJobs.forEach(job => {
-                // Calculate hours from logs (most accurate) + JobCard actualHrs
-                const jobHours = job.actualHrs + job.logs.reduce((sum, log) => sum + log.hoursSpent, 0);
+                const jobHours = job.actualHrs || 0;
                 sectionTotalHours += jobHours;
 
-                if (job.employee) {
+                if (job.employee && jobHours > 0) {
                     const empId = job.employee.id;
                     const existing = employeeMap.get(empId) || { name: job.employee.name, hours: 0 };
-
                     existing.hours += jobHours;
                     employeeMap.set(empId, existing);
                 }
@@ -1562,8 +1559,7 @@ export async function getProjectPipeline() {
                     employeeId: job.employee?.id,
                     targetDate: job.targetDate.toISOString().split('T')[0],
                     targetQty: job.targetQty,
-                    isFinished: job.isFinished || job.status === "COMPLETED",
-                    logs: job.logs // useful to see history
+                    isFinished: job.isFinished || job.status === "COMPLETED"
                 }))
             };
         });
@@ -2065,9 +2061,11 @@ export async function updateSystemSettings(formData: FormData) {
 
     const factoryName = formData.get("factoryName") as string;
     const logoUrl = formData.get("logoUrl") as string;
+    const faviconUrl = formData.get("faviconUrl") as string;
     const resourceLink = formData.get("resourceLink") as string;
     const themeMode = formData.get("themeMode") as string;
     const primaryColor = formData.get("primaryColor") as string;
+    const geminiApiKey = formData.get("geminiApiKey") as string;
     const kioskJobStartEndEnabled = formData.get("kioskJobStartEndEnabled") === "true";
     
     // Working hours
@@ -2094,9 +2092,11 @@ export async function updateSystemSettings(formData: FormData) {
         update: {
             factoryName,
             logoUrl: logoUrl || undefined,
+            faviconUrl: faviconUrl || undefined,
             resourceLink: resourceLink || undefined,
             themeMode: themeMode || undefined,
             primaryColor: primaryColor || undefined,
+            geminiApiKey: geminiApiKey || undefined,
             kioskJobStartEndEnabled,
             workHoursMonday,
             workHoursTuesday,
@@ -2111,9 +2111,11 @@ export async function updateSystemSettings(formData: FormData) {
             id: "default",
             factoryName,
             logoUrl,
+            faviconUrl,
             resourceLink: resourceLink || "/uploads/",
             themeMode: themeMode || "system",
             primaryColor: primaryColor || "#01cd74",
+            geminiApiKey: geminiApiKey || undefined,
             kioskJobStartEndEnabled,
             workHoursMonday: workHoursMonday ?? 8,
             workHoursTuesday: workHoursTuesday ?? 8,
